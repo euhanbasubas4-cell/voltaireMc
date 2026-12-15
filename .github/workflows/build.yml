@@ -1,0 +1,53 @@
+name: Build SlamT
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Works whether the project is in the repo root or inside a subfolder (e.g. slamt/).
+      - name: Locate Gradle project
+        id: proj
+        run: |
+          f=$(find . -maxdepth 3 -name settings.gradle -not -path './.git/*' | head -n1)
+          if [ -z "$f" ]; then
+            echo "::error::No settings.gradle found. Upload the mod files (build.gradle, settings.gradle, src/) to the repo."
+            ls -R . | head -50
+            exit 1
+          fi
+          echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
+          echo "Project dir: $(dirname "$f")"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # No wrapper in the repo, so Gradle is installed by the action.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.1
+
+      - name: Build
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: gradle build --stacktrace
+
+      - name: Upload jar (game jar only, no sources jar)
+        uses: actions/upload-artifact@v4
+        with:
+          name: slamt-jar
+          path: |
+            ${{ steps.proj.outputs.dir }}/build/libs/*.jar
+            !${{ steps.proj.outputs.dir }}/build/libs/*-sources.jar
+          if-no-files-found: error
