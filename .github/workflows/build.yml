@@ -16,13 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Works whether the project is in the repo root or inside a subfolder (e.g. slamt/).
+      - name: Unzip uploaded archive
+        run: |
+          z=$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | head -n1)
+          if [ -n "$z" ] && [ -z "$(find . -maxdepth 3 -name settings.gradle -not -path './.git/*')" ]; then
+            echo "Unzipping $z"
+            unzip -oq "$z" -d _unzipped
+          fi
+
       - name: Locate Gradle project
         id: proj
         run: |
-          f=$(find . -maxdepth 3 -name settings.gradle -not -path './.git/*' | head -n1)
+          f=$(find . -maxdepth 4 -name settings.gradle -not -path './.git/*' | head -n1)
           if [ -z "$f" ]; then
-            echo "::error::No settings.gradle found. Upload the mod files (build.gradle, settings.gradle, src/) to the repo."
+            echo "::error::No settings.gradle found, even after unzipping."
             ls -R . | head -50
             exit 1
           fi
@@ -34,7 +41,6 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # No wrapper in the repo, so Gradle is installed by the action.
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.2.1
